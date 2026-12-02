@@ -1,0 +1,20 @@
+services:
+  backend:
+    volumes:
+      - ./backend/accounts:/app/accounts
+      - ./backend/documents:/app/documents
+      - ./backend/rag:/app/rag
+      - ./backend/chat:/app/chat
+      - ./backend/embeddings:/app/embeddings
+      - ./backend/vector:/app/vector
+      - ./backend/hrproject:/app/hrproject
+      - ./backend/manage.py:/app/manage.py
+
+  frontend:
+    volumes:
+      - ./frontend/hr-frontend/src:/app/src
+      - ./frontend/hr-frontend/index.html:/app/index.html
+      - ./frontend/hr-frontend/vite.config.ts:/app/vite.config.ts
+      - ./frontend/hr-frontend/tsconfig.json:/app/tsconfig.json
+      - ./frontend/hr-frontend/tsconfig.app.json:/app/tsconfig.app.json
+      - ./frontend/hr-frontend/tsconfig.node.json:/app/tsconfig.node.json

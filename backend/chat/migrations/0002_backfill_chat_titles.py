@@ -1,70 +1,80 @@
-﻿from django.db import migrations
-import re
+﻿"""Data-only backfill for placeholder chat titles.
 
-FALLBACK = {"", "new chat", "new conversation", "user question"}
-FILLER = {
-    "a","an","the","please","kindly","can","could","would","you","me","my","i","we","us","our","tell","about","for","to","of",
-    "in","on","at","is","are","was","were","do","does","did","what","whats","what's","how","why","when","where","who","which",
-    "should","will","may","might","need","want","like","give","show","explain","describe","summarize","summary","provide","get",
-    "let","know","any","some","this","that","these","those","it"
-}
-GREET = {"hi","hello","hey","greetings","good","morning","afternoon","evening","thanks","thank"}
+Approved curated mapping (conversation id: original -> new, first user message):
 
-def _cap(w):
-    u=w.upper()
-    if u in {"HR","PDF","AI","IT","PTO","USA","UK"}: return u
-    if any(c.isdigit() for c in w) or "/" in w or "&" in w or "-" in w:
-        return w.upper() if w.isupper() else w[:1].upper()+w[1:]
-    return w.capitalize()
+    7:  'New Conversation' -> 'About the Assistant'         ('who are you')
+    9:  'New Conversation' -> 'Sick Leave Entitlement'      ('how many sick leaves are available?')
+    11: 'New Conversation' -> 'Skills and Expertise'        ('skills having')
+    12: 'New Conversation' -> 'Professional Qualifications' ('qualifications')
 
-def gen(msg):
-    text=(msg or "").strip()
-    if not text: return "New Chat"
-    text=re.sub(r"https?://\S+|www\.\S+|\S+@\S+"," ",text)
-    text=re.sub(r"[`*_#>\[\](){}]"," ",text)
-    text=re.sub(r"\s+"," ",text).strip()
-    if not text: return "New Chat"
-    seg=next((s.strip() for s in re.split(r"[?!.:\n\r]+",text) if s.strip()), text)
-    words=re.findall(r"[A-Za-z0-9][A-Za-z0-9&/-]*", seg)
-    if not words: return "New Chat"
-    i=0
-    while i < len(words) and words[i].lower() in GREET: i+=1
-    words=words[i:] or words
-    filtered=[w for w in words if w.lower() not in FILLER]
-    if not filtered: filtered=[w for w in words if w.lower() not in GREET]
-    if not filtered: return "New Chat"
-    tw=filtered[:7]
-    while len(tw)>3 and tw[-1].lower() in {"and","or","for","to","of","with","by"}: tw.pop()
-    title=" ".join(_cap(w) for w in tw).strip()
-    title=re.sub(r"\s+"," ",title)
-    if len(title)>60:
-        title=title[:60].rstrip(" -,:;")
-        if " " in title:
-            p=title.rsplit(" ",1)
-            if len(p[0])>=20: title=p[0]
-    title=title.strip(" -,:;!?")
-    return title or "New Chat"
+Safeguards:
+- Only a conversation whose current title exactly equals the recorded original
+  is a candidate; meaningful or subsequently edited titles are never replaced.
+- The conversation must have at least one user message, and the first user
+  message must exactly match the approved value from the assessment.
+- Conversations 8, 16 and 17 have no user messages and are never changed.
+- The reverse function restores an original title only while the current title
+  is exactly the value written by the forward pass, so titles edited by users
+  after this migration are preserved.
+- There are no schema operations and no writes to messages, users, documents,
+  embeddings, or any other table.
+"""
 
-def backfill(apps, schema_editor):
+from django.db import migrations
+
+
+# (conversation id, original title, new title, approved first user message)
+APPROVED_TITLES = (
+    (7, 'New Conversation', 'About the Assistant', 'who are you'),
+    (9, 'New Conversation', 'Sick Leave Entitlement', 'how many sick leaves are available?'),
+    (11, 'New Conversation', 'Skills and Expertise', 'skills having'),
+    (12, 'New Conversation', 'Professional Qualifications', 'qualifications'),
+)
+
+
+def apply_curated_titles(apps, schema_editor):
     Conversation = apps.get_model('chat', 'Conversation')
     Message = apps.get_model('chat', 'Message')
-    for conv in Conversation.objects.all().only('id','title'):
-        if (conv.title or '').strip().lower() not in FALLBACK:
-            continue
-        first = Message.objects.filter(conversation_id=conv.id, role='user').order_by('created_at','id').first()
-        if not first:
-            continue
-        new_title = gen(first.content)
-        if new_title and new_title != conv.title:
-            Conversation.objects.filter(id=conv.id, title=conv.title).update(title=new_title)
 
-def noop(apps, schema_editor):
-    pass
+    for conversation_id, original, new_title, expected_message in APPROVED_TITLES:
+        conversation = Conversation.objects.filter(id=conversation_id).first()
+        if conversation is None or conversation.title != original:
+            continue
+
+        first = (
+            Message.objects.filter(conversation_id=conversation_id, role='user')
+            .order_by('created_at', 'id')
+            .first()
+        )
+        if first is None or (first.content or '') != expected_message:
+            continue
+        if new_title == original:
+            continue
+
+        Conversation.objects.filter(id=conversation_id, title=original).update(
+            title=new_title
+        )
+
+
+def restore_original_titles(apps, schema_editor):
+    Conversation = apps.get_model('chat', 'Conversation')
+
+    for conversation_id, original, new_title, _expected_message in APPROVED_TITLES:
+        conversation = Conversation.objects.filter(id=conversation_id).first()
+        if conversation is None or conversation.title != new_title:
+            continue
+
+        Conversation.objects.filter(id=conversation_id, title=new_title).update(
+            title=original
+        )
+
 
 class Migration(migrations.Migration):
+
     dependencies = [
         ('chat', '0001_initial'),
     ]
+
     operations = [
-        migrations.RunPython(backfill, noop),
+        migrations.RunPython(apply_curated_titles, restore_original_titles),
     ]

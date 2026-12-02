@@ -126,7 +126,7 @@ Return answer + document references/page numbers
 # Database Configuration
 POSTGRES_DB=hr_assistant
 POSTGRES_USER=postgres
-POSTGRES_PASSWORD=sql@321
+POSTGRES_PASSWORD=set-in-env-file
 POSTGRES_HOST=localhost
 POSTGRES_PORT=5432
 
@@ -170,7 +170,7 @@ Docker Compose configuration is available in `docker/docker-compose.yml`:
 
 - **Database**: `hr_assistant`
 - **Username**: `postgres`
-- **Password**: `sql@321`
+- **Password**: set in `backend/.env` (never commit it)
 - **Host**: `localhost`
 - **Port**: `5432`
 

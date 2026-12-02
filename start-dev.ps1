@@ -53,19 +53,6 @@ $pgTest = Try {
 # -------------------------------------------------------
 Write-Host "`n=== Step 2: Starting Django Backend (port $BACKEND_PORT) ===" -ForegroundColor Cyan
 
-$backendEnv = @{
-    "POSTGRES_DB" = "hr_assistant"
-    "POSTGRES_USER" = "postgres"
-    "POSTGRES_PASSWORD" = "sql@321"
-    "POSTGRES_HOST" = "localhost"
-    "POSTGRES_PORT" = "5432"
-    "GEMINI_API_KEY" = ""
-    "DJANGO_SECRET_KEY" = "django-insecure-dev-key-change-in-production"
-    "DJANGO_DEBUG" = "True"
-    "RAG_SIMILARITY_THRESHOLD" = "0.7"
-    "RAG_RETRIEVAL_LIMIT" = "5"
-}
-
 # Check if manage.py exists
 if (-not (Test-Path Join-Path $BACKEND_DIR "manage.py")) {
     Write-Error "backend/manage.py not found at $BACKEND_DIR"
@@ -150,4 +137,4 @@ try {
 }
 
 # Do not auto-kill the processes on script exit
-Remove-Variable backendEnv frontendEnv backendCmd frontendProcess apiUrl apiReady wait
+Remove-Variable frontendEnv backendCmd frontendProcess apiUrl apiReady wait -ErrorAction SilentlyContinue

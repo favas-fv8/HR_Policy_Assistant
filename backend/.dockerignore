@@ -1,0 +1,16 @@
+.env
+.env.*
+__pycache__/
+*.py[cod]
+.git/
+.gitignore
+.venv/
+venv/
+hr_policies/*.pdf
+repro_*.py
+tmp_*.py
+run_trace*.py
+run_clean*.py
+*.sqlite3
+db_backup.json
+.pytest_cache/
